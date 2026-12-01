@@ -425,7 +425,7 @@ function sourceNotice() {
   const dated = timestamp && !Number.isNaN(timestamp.valueOf()) ? ' · Captured ' + timestamp.toLocaleDateString('en-US',{timeZone:'America/New_York'}) : '';
   return dataset.source + dated + ' · This session only';
  }
- if (mode === 'published') return 'Published Command Center property snapshot · ' + new Date(dataset.capturedAt).toLocaleDateString('en-US',{timeZone:'America/New_York'});
+ if (mode === 'published') return (dataset.reporting ? 'Published Command Center property and operations snapshot · ' : 'Published Command Center property snapshot · ') + new Date(dataset.capturedAt).toLocaleDateString('en-US',{timeZone:'America/New_York'});
  if (mode === 'demo') return 'Example data';
  if (mode === 'live') return 'Connected to Command Center';
  return 'Import a Command Center snapshot or property export to open your portfolios.';
@@ -595,7 +595,7 @@ function renderPortfolio(client) {
    upload.addEventListener('change',() => importFile(upload.files[0],p.id,section));
    const controls = element('div',null,'toolbar');
    controls.append(button('Import operational snapshot',() => upload.click(),'primary'),upload);
-   if (mode === 'published') controls.append(element('small','Import the Command Center operational JSON to show matched portfolio figures.'));
+   if (mode === 'published' && !dataset?.reporting) controls.append(element('small','Import the Command Center operational JSON to show matched portfolio figures.'));
    if (problem) controls.append(element('p',problem,'notice error'));
    content.append(controls);
   }
@@ -611,12 +611,13 @@ function renderPortfolio(client) {
     break;
    }
    case 'Service performance':
-    metricPanel(['scheduled','missed','success','audit'],'Service completion, schedule history, and audits are required for these metrics.');
+
     if (p.auditsCompleted != null || p.ratingCount != null) {
      content.append(cards(p,['auditsCompleted','ratingCount','averageRating']));
      reportDetails('Audit completions',['auditsCompleted'],dataset?.reporting?.stats || 'Imported Command Center statistics');
      reportDetails('Property ratings',['ratingCount','averageRating'],dataset?.reporting?.ratings || 'Imported Command Center ratings');
     }
+    metricPanel(['scheduled','missed','success','audit'],'Service completion, schedule history, and audits are required for these metrics.');
     break;
    case 'Concerns & violations':
     metricPanel(['residentConcerns','communityConcerns','violations','resolved'],'Concern and violation records are required for these metrics.');
@@ -701,7 +702,18 @@ async function load() {
   try {
    const response = await fetch('./properties.json');
    if (!response.ok) throw new Error('Snapshot unavailable.');
-   const data = parseDataset('properties.json',await response.text());
+   const snapshot = await response.json();
+   try {
+    const operationsResponse = await fetch('./operations.json');
+    if (operationsResponse.ok) {
+     const operations = await operationsResponse.json();
+     snapshot.properties = snapshot.properties.map(property => ({
+      ...property, ...operations.properties[property.id]
+     }));
+     snapshot.reporting = operations.reporting;
+    }
+   } catch { /* Property inventory is available independently. */ }
+   const data = parseDataset('properties.json',JSON.stringify(snapshot));
    if (request !== revision) return;
    setDataset(data,'published');
    return;
