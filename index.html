@@ -623,10 +623,18 @@ function renderPortfolio(client) {
     metricPanel(['residentConcerns','communityConcerns','violations','resolved'],'Concern and violation records are required for these metrics.');
     reportDetails('Reported violations',['violations'],dataset?.reporting?.stats || 'Imported Command Center statistics');
     break;
-   case 'Growth':
+   case 'Growth': {
+    if (propertyData) {
+     const active = p.properties.filter(property => property.status === 'Active');
+     const footprint = panel('Current portfolio footprint');
+     footprint.append(element('p','Active communities in the Command Center property snapshot.','subtitle'));
+     footprint.append(cards({...summarize(active),communities:active.length},['communities','units','states','markets']));
+     content.append(footprint,barChart('Active communities by market',countsBy(active,'market')));
+    }
     metricPanel(['penetration','opportunities','added','lost'],'Portfolio inventory and dated account records are required for growth metrics.');
     if (p.byMarket?.length) content.append(barChart('Market opportunities',p.byMarket));
     break;
+   }
    case 'Day services': {
     const section = panel('Day services');
     const properties = (p.properties || []).filter(property => property.serviceDays);
