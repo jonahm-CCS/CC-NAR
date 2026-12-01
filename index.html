@@ -1,72 +1,578 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CCS-NAR | National Account Review</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f2f5f9;color:#172b43;font:15px system-ui}header{background:#14243b;color:white;padding:22px 5%;display:flex;align-items:center;gap:20px}header strong{font-size:26px;color:#70c5ed}header span{color:#cbd8e7}main{max-width:1440px;margin:auto;padding:30px}h1{margin:0 0 8px}p{color:#53677d}button,input,select{font:inherit;padding:10px 14px;border:1px solid #cdd7e2;border-radius:8px;background:white;color:#172b43}button{cursor:pointer}button.primary{background:#1479ad;color:white;border:0}button:disabled{opacity:.5;cursor:not-allowed}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:14px;margin:20px 0}.card,section{background:white;border:1px solid #dce4ec;border-radius:12px;padding:20px;box-shadow:0 3px 12px #14243b06}.card small{color:#607389}.card b{display:block;font-size:30px;margin-top:10px;color:#1479ad}section{margin:16px 0}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:12px;border-bottom:1px solid #e5ebf1}th{color:#607389;font-size:12px;text-transform:uppercase}nav{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}nav button.active{background:#14243b;color:white}.bar{height:13px;background:#1479ad;border-radius:5px;min-width:2px}.chartrow{display:grid;grid-template-columns:150px 1fr 60px;gap:12px;align-items:center;margin:12px 0}.notice{background:#fff6e3;border:1px solid #ecd3a4;padding:13px;border-radius:8px;color:#75571d}footer{text-align:center;color:#68798b;padding:24px}a{color:#1479ad} .grow{flex:1} @media(max-width:600px){main{padding:14px}section{overflow:auto}}
-</style></head><body><header><strong>CCS-NAR</strong><span>National Account Review</span></header><main id="app"></main><footer>Community Concierge Services · National Accounts</footer><script type="module">
-const app=document.querySelector('#app');
-const tabs=['Overview','Service performance','Concerns & violations','Growth','Day services','Contracts','Communities','Account review'];
-const labels={totalRecords:'Exported property records',unassigned:'Missing company assignment',missingIds:'Missing CC property ID',reviewCount:'Office/test records to review',markets:'Markets on file',regions:'Regions on file',communities:'Active communities',units:'Units on file',states:'States on file',success:'Service success rate',penetration:'Portfolio penetration',opportunities:'In-market opportunities',residentConcerns:'Resident concerns',communityConcerns:'Community concerns',missed:'Missed service days',scheduled:'Scheduled service days',violations:'Violations reported',resolved:'Violations addressed',expiring:'Contracts expiring in 90 days',added:'New communities',lost:'Communities rolled off',audit:'Audit completion',retention:'Retention rate',coverage:'Data completeness'};
-const demo={id:'demo',name:'Example portfolio',communities:12,units:2400,states:3,penetration:40,opportunities:18,byState:[{name:'State A',count:6},{name:'State B',count:4},{name:'State C',count:2}],properties:[]};
-const fmt=(v,k)=>v==null?'—':typeof v==='number'?v.toLocaleString()+( ['success','penetration','audit','retention','coverage'].includes(k)?'%':''):String(v);
-const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
-function button(txt,fn,cls){const b=el('button',txt,cls);b.onclick=fn;return b}
-function cards(parent,data,keys){const c=el('div',null,'cards');keys.forEach(k=>{const box=el('div',null,'card');box.append(el('small',labels[k]||k),el('b',fmt(data[k],k)));c.append(box)});parent.append(c)}
-function table(parent,rows,cols){const s=el('section');const t=el('table');const h=el('tr');cols.forEach(([k,v])=>h.append(el('th',v)));t.append(h);rows.forEach(r=>{const tr=el('tr');cols.forEach(([k])=>tr.append(el('td',fmt(r[k],k))));t.append(tr)});if(!rows.length)s.append(el('p','No verified records available.'));s.append(t);parent.append(s)}
-function chart(parent,title,rows){const s=el('section');s.append(el('h2',title));const max=Math.max(1,...rows.map(r=>r.count));rows.forEach(r=>{const row=el('div',null,'chartrow'),track=el('div'),bar=el('div',null,'bar');bar.style.width=(r.count/max*100)+'%';track.append(bar);row.append(el('span',r.name),track,el('b',r.count));s.append(row)});if(!rows.length)s.append(el('p','Awaiting verified data.'));parent.append(s)}
-let portfolios=[],national={},activeTab=0,mode='empty';
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Community Concierge Services National Account Review">
+<title>CCS National Account Review</title>
+<style>
+:root{color-scheme:light;--navy:#102238;--ink:#182d43;--blue:#116e9c;--muted:#546b80;--line:#d9e2eb;--paper:#fff;--bg:#f2f6fa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:var(--navy);color:white;border-bottom:4px solid #36a4d2}header div,main,footer{max-width:1380px;margin:auto;padding:19px clamp(16px,4vw,54px)}
+header div{display:flex;align-items:center;gap:16px}header strong{color:#87d4f5;font-size:1.35rem;letter-spacing:.035em}header span{color:#deebf5}
+main{padding-top:30px;min-height:75vh}h1,h2,p{margin:0}h1{font-size:clamp(1.85rem,4vw,2.6rem);letter-spacing:-.035em;line-height:1.16}h2{font-size:1.2rem;line-height:1.25}
+p,small,footer{color:var(--muted)}small{font-size:.875rem}.subtitle{margin-top:6px}.toolbar,.heading,.filters,.pager,nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.heading{justify-content:space-between;align-items:flex-start}
+button,input,select{font:inherit;border:1px solid var(--line);border-radius:7px;padding:8px 12px;background:white;color:var(--ink);max-width:100%}button{cursor:pointer;font-weight:600}button:disabled{opacity:.5;cursor:default}button:hover:not(:disabled){border-color:var(--blue)}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.primary{background:var(--blue);border-color:var(--blue);color:white}.notice{margin:18px 0;padding:10px 14px;background:#e7f2f9;border:1px solid #cae1ef;border-radius:8px;color:#234c65;font-size:.91rem}.notice.error{background:#fff1eb;border-color:#efcbba;color:#852f16}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin:18px 0}.card,.panel{background:white;border:1px solid var(--line);border-radius:10px;padding:17px}.card strong{display:block;font-size:1.75rem;color:var(--blue);letter-spacing:-.025em}.card small{display:block}.panel{margin:16px 0}.panel h2{margin-bottom:12px}
+.filters{align-items:end;margin:14px 0}.filters label{display:grid;gap:4px;color:var(--muted);font-size:.875rem}.filters label:first-child{flex:1;min-width:min(220px,100%)}.filters input{width:100%}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:.92rem}td,th{padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:.825rem;color:var(--muted);background:#f7f9fc;white-space:nowrap}tbody tr:last-child td{border-bottom:0}.numeric{text-align:right;font-variant-numeric:tabular-nums}.portfolio-link{border:0;padding:0;color:var(--blue);text-align:left;background:none}.portfolio-link:hover{text-decoration:underline}.pager{justify-content:flex-end;margin-top:12px}.pager small{margin-right:auto}.empty{padding:16px 0}.status{font-weight:600}.active-status{color:#186543}.inactive-status{color:#8b4b28}
+nav{margin:18px 0 4px}nav button[aria-pressed=true]{background:var(--navy);color:white;border-color:var(--navy)}
+.bar-row{display:grid;grid-template-columns:minmax(110px,1fr) minmax(55px,2fr) 58px;gap:10px;align-items:center;margin:7px 0;font-size:.9rem}.bar-track{background:#edf3f8;border-radius:4px}.bar{height:10px;background:#258ebc;border-radius:4px}.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:14px}.charts .panel{margin:0}.back{margin-bottom:12px}footer{font-size:.875rem}
+@media(max-width:620px){.heading .toolbar{margin-top:4px}.panel,.card{padding:12px}.pager{justify-content:start}.pager small{flex-basis:100%}th,td{padding:8px}}
+</style>
+</head>
+<body>
+<header><div><strong>CCS</strong><span>National Account Review</span></div></header>
+<main id="app"></main>
+<footer>Community Concierge Services</footer>
+<script type="module">
+const app = document.querySelector('#app');
+const API_BASE = '';
+const pageSize = 25;
+const compare = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare;
+const count = new Intl.NumberFormat('en-US');
+const tabs = ['Overview','Service performance','Concerns & violations','Growth','Day services','Contracts','Communities','Account review'];
+const stateNames = Object.fromEntries('AL Alabama|AK Alaska|AZ Arizona|AR Arkansas|CA California|CO Colorado|CT Connecticut|DE Delaware|DC District of Columbia|FL Florida|GA Georgia|HI Hawaii|ID Idaho|IL Illinois|IN Indiana|IA Iowa|KS Kansas|KY Kentucky|LA Louisiana|ME Maine|MD Maryland|MA Massachusetts|MI Michigan|MN Minnesota|MS Mississippi|MO Missouri|MT Montana|NE Nebraska|NV Nevada|NH New Hampshire|NJ New Jersey|NM New Mexico|NY New York|NC North Carolina|ND North Dakota|OH Ohio|OK Oklahoma|OR Oregon|PA Pennsylvania|RI Rhode Island|SC South Carolina|SD South Dakota|TN Tennessee|TX Texas|UT Utah|VT Vermont|VA Virginia|WA Washington|WV West Virginia|WI Wisconsin|WY Wyoming'.split('|').map(entry => [entry.slice(0,2),entry.slice(3)]));
+const stateCodes = new Map(Object.entries(stateNames).map(([code,name]) => [name.toUpperCase(),code]));
+const metrics = {
+ totalRecords:'Property records',communities:'Active communities',inactive:'Inactive properties',unknown:'Status unknown',
+ companyCount:'Management companies',units:'Units on file',states:'States',markets:'Markets',regions:'Regions',
+ unassigned:'Unassigned properties',missingIds:'Missing CC property IDs',reviewCount:'Office or test names',coverage:'Unit coverage',
+ success:'Service success rate',audit:'Audit completion',scheduled:'Scheduled service days',missed:'Missed service days',
+ residentConcerns:'Resident concerns',communityConcerns:'Community concerns',violations:'Violations reported',resolved:'Violations addressed',
+ penetration:'Portfolio penetration',opportunities:'In-market opportunities',added:'New communities',lost:'Communities rolled off',
+ expiring:'Contracts expiring in 90 days',retention:'Retention rate'
+};
+const percent = new Set(['coverage','success','audit','penetration','retention']);
+const statusOptions = [['all','All statuses'],['Active','Active'],['Inactive','Inactive'],['Unknown','Unknown']];
+const filters = { query:'',status:'all',state:'all',page:1 };
+const directory = { query:'',state:'all',status:'all',page:1 };
+let dataset = null;
+let mode = 'empty';
+let selected = null;
+let tab = 'Overview';
+let problem = '';
+let revision = 0;
 
-function parseCSV(text){
- const rows=[];let row=[],field='',quoted=false;
- for(let i=0;i<text.length;i++){let ch=text[i];if(quoted){if(ch==='"'&&text[i+1]==='"'){field+='"';i++}else if(ch==='"')quoted=false;else field+=ch;}else if(ch==='"'&&field===''){quoted=true}else if(ch===','){row.push(field);field=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(field);if(row.some(v=>v.trim()))rows.push(row);row=[];field=''}else field+=ch;}
- if(quoted)throw Error('Unclosed CSV quotation');row.push(field);if(row.some(v=>v.trim()))rows.push(row);
- const headers=rows.shift();if(!headers)throw Error('Empty CSV');
- return rows.map(r=>{if(r.length!==headers.length)throw Error('CSV column mismatch');return Object.fromEntries(headers.map((h,i)=>[h.trim(),r[i]]))});
+function element(tag, text, classes) {
+ const node = document.createElement(tag);
+ if (text != null) node.textContent = text;
+ if (classes) node.className = classes;
+ return node;
 }
-const norm=s=>String(s??'').trim().toLowerCase().replace(/[^a-z0-9]/g,'');
-function groupRows(rows){
- const groups=new Map(),seen=new Set(),all=[];
- const statesMap={'SOUTH CAROLINA':'SC','TEXAS':'TX','INDIANA':'IN','ILLINOIS':'IL'};
- for(const [i,raw] of rows.entries()){
- if(!raw||typeof raw!=='object')throw Error('Invalid property row');
- const m=Object.fromEntries(Object.entries(raw).map(([k,v])=>[norm(k),v]));
- const get=(...keys)=>keys.map(k=>m[k]).find(v=>v!=null&&String(v).trim()!=='');
- const str=(...keys)=>String(get(...keys)??'').trim();
- const name=str('propertyname','communityname','property','community','name');
- const company=str('managementcompany','managementcompanyname','companyname','company');
- const companyId=str('managementcompanyid','companyid');
- const sourceId=str('propertyid','communityid','id');
- const id=sourceId?'cc:'+sourceId:'export-row:'+String(i+1);
- if(!name)throw Error('A property is missing its name');
- if(seen.has(id))throw Error('Duplicate property ID: '+id);seen.add(id);
- const groupKey=companyId?'id:'+companyId:company?'name:'+company.toLowerCase():'unassigned';
- const status=str('propertystatus','status','active').toLowerCase();
- const active=['active','true','yes','1'].includes(status)?true:['inactive','archived','false','no','0','terminated'].includes(status)?false:null;
- const u=str('unitcount','units','totalunits','numberofunits').replace(/,/g,'');
- const units=u!==''&&Number.isInteger(Number(u))&&Number(u)>=0?Number(u):null;
- const stateRaw=str('state').toUpperCase();
- const p={id,name,state:statesMap[stateRaw]||stateRaw||null,city:str('city')||null,market:str('market')||null,region:str('region')||null,modules:str('modules')||null,serviceDays:str('servicedays')||null,units,status:active===true?'Active':active===false?'Inactive':'Unknown',active,sourceId:sourceId||null,company:company||null,review:/\b(test|office)\b/i.test(name)?'Office/test name — verify':null};
- if(!groups.has(groupKey))groups.set(groupKey,{id:groupKey,name:company||(companyId?'Management company '+companyId:'Unassigned management company'),properties:[]});
- groups.get(groupKey).properties.push(p);all.push(p);
- }
- function summarize(list){const a=list.filter(p=>p.active===true),unknown=list.filter(p=>p.active===null).length,k=list.filter(p=>p.units!==null),states=new Set(list.map(p=>p.state).filter(Boolean)),counts=new Map(),markets=new Set(list.map(p=>p.market).filter(Boolean)),regions=new Set(list.map(p=>p.region).filter(Boolean));
- for(const p of list){const s=p.state||'Unknown';counts.set(s,(counts.get(s)||0)+1)}
- return {communities:unknown?null:a.length,activeKnown:a.length,totalRecords:list.length,unknownStatus:unknown,units:k.length?k.reduce((s,p)=>s+p.units,0):null,unitsKnown:k.length,states:states.size,markets:markets.size,regions:regions.size,unassigned:list.filter(p=>!p.company).length,missingIds:list.filter(p=>!p.sourceId).length,reviewCount:list.filter(p=>p.review).length,coverage:list.length?Math.round(k.length/list.length*1000)/10:null,byState:[...counts].map(([name,count])=>({name,count})).sort((a,b)=>b.count-a.count)};
- }
- return {portfolios:[...groups.values()].map(g=>({...g,...summarize(g.properties),source:'Local CC export. Counts include all exported rows; unit totals are on file, not verified active units. Temporary row IDs are not CC IDs.'})).sort((a,b)=>a.name.localeCompare(b.name)),national:summarize(all)};
+function button(label, action, classes) {
+ const node = element('button',label,classes);
+ node.type = 'button';
+ node.addEventListener('click',action);
+ return node;
 }
-async function importLocal(file){
- if(!file)return;
- try{
- const t=(await file.text()).replace(/^\uFEFF/,'');let d;
- if(file.name.toLowerCase().endsWith('.csv'))d=groupRows(parseCSV(t));
- else{const parsed=JSON.parse(t);if(Array.isArray(parsed))d=groupRows(parsed);else if(Array.isArray(parsed.properties))d=groupRows(parsed.properties);else if(parsed.kind==='nar-qbr-snapshot'&&Array.isArray(parsed.portfolios))d={portfolios:parsed.portfolios,national:{}};else throw Error('Expected property rows or NAR QBR snapshot');}
- portfolios=d.portfolios;national=d.national;mode='local';home();
- }catch(e){alert('Import failed: '+e.message)}
+function format(value, key) {
+ if (value == null || value === '') return '—';
+ return typeof value === 'number' ? count.format(value) + (percent.has(key) ? '%' : '') : value;
+}
+function panel(title) {
+ const section = element('section',null,'panel');
+ section.append(element('h2',title));
+ return section;
+}
+function cards(data, keys) {
+ const grid = element('div',null,'cards');
+ for (const key of keys) {
+  const card = element('div',null,'card');
+  card.append(element('small',metrics[key]),element('strong',format(data?.[key],key)));
+  grid.append(card);
+ }
+ return grid;
+}
+function barChart(title, rows) {
+ const chart = panel(title);
+ const max = Math.max(1,...rows.map(row => row.count));
+ for (const row of rows) {
+  const line = element('div',null,'bar-row');
+  const track = element('div',null,'bar-track');
+  const bar = element('div',null,'bar');
+  bar.style.width = Math.max(0,row.count / max * 100) + '%';
+  track.setAttribute('aria-hidden','true');
+  track.append(bar);
+  line.append(element('span',row.name),track,element('strong',format(row.count)));
+  chart.append(line);
+ }
+ if (!rows.length) chart.append(element('p','No verified records available.'));
+ return chart;
 }
 
-function home(){app.replaceChildren();app.append(el('h1','National Accounts Overview'),el('p','All management companies · Portfolio analytics'));const row=el('div',null,'row');row.append(button('Preview example',()=>{mode='demo';portfolios=[demo];national={};home()}),button('Refresh',()=>load()));const upload=el('input');upload.type='file';upload.accept='.csv,.json';upload.hidden=true;upload.onchange=()=>importLocal(upload.files[0]);row.append(button('Import CC property export',()=>upload.click(),'primary'),upload);app.append(row);app.append(el('div',mode==='local'?'Local session only. Imported records are not published or persisted. Unknown statuses and missing metrics are not treated as zero.':mode==='demo'?'Illustrative example only. No live Command Center data.':'Command Center data integration pending. No confidential records are bundled with this public site.','notice'));cards(app,national,mode==='local'?['totalRecords','units','states','markets','regions','coverage','unassigned','missingIds','reviewCount','communities']:['communities','units','states','success','penetration','opportunities','expiring','residentConcerns','missed','coverage']);const s=el('section');s.append(el('h2','Management companies'));const q=el('input');q.placeholder='Search management companies';s.append(q);const results=el('div');s.append(results);function draw(){results.replaceChildren();portfolios.filter(p=>p.name.toLowerCase().includes(q.value.toLowerCase())).forEach(p=>{const row=el('div',null,'row');row.style.margin='14px 0';row.append(el('strong',p.name,'grow'),el('span',fmt(p.communities)+' active · '+fmt(p.totalRecords??p.communities)+' records'),button('View portfolio →',()=>portfolio(p,false)));results.append(row)});if(!results.children.length)results.append(el('p','No verified portfolios loaded.'))}q.oninput=draw;draw();app.append(s);chart(app,'Communities by management company',portfolios.filter(p=>Number.isFinite(p.totalRecords??p.communities)).map(p=>({name:p.name,count:p.totalRecords??p.communities})))}
-function portfolio(p,client){app.replaceChildren();const top=el('div',null,'row');if(!client)top.append(button('← National dashboard',home));top.append(el('h1',p.name,'grow'));if(!client){const share=button('Copy client link',async()=>{try{const r=await api('/shares',{method:'POST',body:JSON.stringify({portfolioId:p.id})});if(!r.token)throw Error();const url=new URL(location.href);url.hash='review/'+encodeURIComponent(r.token);await navigator.clipboard.writeText(url.href);share.textContent='Copied'}catch{alert('Secure sharing API is not connected. No client link was created.')}},'primary');share.disabled=mode!=='live';top.append(share)}app.append(top,el('p',client?'Read-only client review':'Portfolio analytics'));if(mode==='demo')app.append(el('div','Illustrative example only','notice'));if(mode==='local')app.append(el('div',p.source||'Local imported data; not a live CC connection.','notice'));const nav=el('nav'),body=el('div');app.append(nav,body);function draw(i){body.replaceChildren();nav.querySelectorAll('button').forEach((b,j)=>b.classList.toggle('active',i===j));if(i===0){cards(body,p,mode==='local'&&p.totalRecords!=null?['totalRecords','units','states','markets','regions','coverage','unassigned','communities']:['communities','units','states','success','penetration','opportunities']);chart(body,'Exported property records by state',p.byState||[]);if(p.totalRecords!=null)body.append(el('p',p.totalRecords+' property records · '+(p.unknownStatus??0)+' unknown status · '+(p.unitsKnown??'—')+' active unit counts on file'));}if(i===1)cards(body,p,['scheduled','missed','success','audit']);if(i===2)cards(body,p,['residentConcerns','communityConcerns','violations','resolved']);if(i===3){cards(body,p,['penetration','opportunities','added','lost']);chart(body,'Market opportunities',p.byMarket||[])}if(i===4)table(body,p.services||[],[['name','Service'],['completed','Completed'],['upcoming','Upcoming']]);if(i===5)cards(body,p,['expiring','retention']);if(i===6)table(body,p.properties||[],[['name','Community'],['city','City'],['state','State'],['market','Market'],['region','Region'],['status','Status'],['units','Units'],['serviceDays','Service days'],['review','Review flag']]);if(i===7)table(body,p.actions||[],[['name','Action'],['due','Due date'],['status','Status']]);}tabs.forEach((t,i)=>nav.append(button(t,()=>draw(i))));draw(0)}
-// Deployment-specific API must enforce authorization server-side. Never embed database credentials.
-const API_BASE='';
-async function api(path,opts={}){if(!API_BASE)throw Error('API not configured');const res=await fetch(API_BASE+path,{...opts,credentials:'include',headers:{'Content-Type':'application/json',...opts.headers}});if(!res.ok)throw Error('Request failed');return res.json()}
-async function load(){const match=location.hash.match(/^#review\/(.+)$/);if(match){try{const p=await api('/review/'+encodeURIComponent(decodeURIComponent(match[1])));mode='live';portfolio(p,true)}catch{app.replaceChildren(el('h1','Client review unavailable'),el('p','This link is invalid, expired, or the secure service is not configured.'))}return}try{const d=await api('/portfolios');portfolios=d.portfolios;national=d.national;mode='live'}catch{portfolios=[];national={};mode='empty'}home()}
-window.addEventListener('hashchange',load);load();
-</script></body></html>
+function parseCSV(text) {
+ const rows = [];
+ let row = [], field = '', quoted = false;
+ const finishRow = () => {
+  row.push(field);
+  if (row.some(value => value.trim())) rows.push(row);
+  row = [];
+  field = '';
+ };
+ for (let i = 0; i < text.length; i++) {
+  const ch = text[i];
+  if (quoted) {
+   if (ch !== '"') field += ch;
+   else if (text[i + 1] === '"') { field += '"'; i++; }
+   else quoted = false;
+  } else if (ch === '"' && field === '') quoted = true;
+  else if (ch === ',') { row.push(field); field = ''; }
+  else if (ch === '\n' || ch === '\r') {
+   if (ch === '\r' && text[i + 1] === '\n') i++;
+   finishRow();
+  } else field += ch;
+ }
+ if (quoted) throw new Error('CSV contains an unfinished quoted field.');
+ finishRow();
+ const headers = rows.shift()?.map(value => value.trim());
+ if (!headers || !rows.length) throw new Error('CSV contains no property rows.');
+ return rows.map((values,index) => {
+  if (values.length !== headers.length) throw new Error('Check the columns on CSV row ' + (index + 2) + '.');
+  return Object.fromEntries(headers.map((name,i) => [name,values[i]]));
+ });
+}
+
+const normalizedKey = value => String(value).toLowerCase().replace(/[^a-z0-9]/g,'');
+function normalizeProperty(raw,index) {
+ if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid property record ' + (index + 1) + '.');
+ const fields = new Map(Object.entries(raw).map(([key,value]) => [normalizedKey(key),String(value ?? '').trim()]));
+ const get = (...keys) => keys.map(key => fields.get(key)).find(Boolean) || '';
+ const name = get('propertyname','communityname','property','community','name');
+ if (!name) throw new Error('Property record ' + (index + 1) + ' is missing a name.');
+ const sourceId = get('propertyid','communityid','sourceid','id');
+ const companyId = get('managementcompanyid','companyid');
+ const company = get('managementcompany','managementcompanyname','companyname','company');
+ const status = get('propertystatus','status','active').toLowerCase();
+ const rawUnits = get('unitcount','units','totalunits','numberofunits').replaceAll(',','');
+ const state = get('state').toUpperCase();
+ return {
+  id: sourceId ? 'cc:' + sourceId : 'row:' + (index + 1), sourceId, name, companyId, company,
+  status: ['active','true','yes','1'].includes(status) ? 'Active' : ['inactive','archived','false','no','0','terminated'].includes(status) ? 'Inactive' : 'Unknown',
+  units: /^\d+$/.test(rawUnits) && Number.isSafeInteger(Number(rawUnits)) ? Number(rawUnits) : null,
+  state: stateCodes.get(state) || state, city:get('city'), market:get('market'), region:get('region'),
+  zip:get('zip','zipcode'), modules:get('modules'), serviceDays:get('servicedays'),
+  review: /\b(test|office)\b/i.test(name) ? 'Verify property type' : ''
+ };
+}
+function companyKey(property) {
+ return property.companyId ? 'id:' + property.companyId : property.company ? 'name:' + property.company.toLowerCase() : 'unassigned';
+}
+function countsBy(rows,key,label = value => value) {
+ const groups = new Map();
+ for (const row of rows) if (row[key]) groups.set(row[key],(groups.get(row[key]) || 0) + 1);
+ return Array.from(groups,([name,total]) => ({ name:label(name),count:total })).sort((a,b) => b.count-a.count || compare(a.name,b.name));
+}
+function summarize(properties) {
+ const knownUnits = properties.filter(p => p.units != null);
+ const inactive = properties.filter(p => p.status === 'Inactive').length;
+ const unknown = properties.filter(p => p.status === 'Unknown').length;
+ return {
+  totalRecords:properties.length, communities:properties.length && unknown !== properties.length ? properties.length - inactive - unknown : null,
+  inactive:properties.length && unknown !== properties.length ? inactive : null, unknown,
+  units:knownUnits.length ? knownUnits.reduce((sum,p) => sum + p.units,0) : null, unitsKnown:knownUnits.length,
+  coverage:properties.length ? Math.round(knownUnits.length / properties.length * 1000) / 10 : null,
+  states:countsBy(properties,'state').length, markets:countsBy(properties,'market').length, regions:countsBy(properties,'region').length,
+  unassigned:properties.filter(p => companyKey(p) === 'unassigned').length, missingIds:properties.filter(p => !p.sourceId).length,
+  reviewCount:properties.filter(p => p.review).length
+ };
+}
+function groupProperties(properties) {
+ const groups = new Map();
+ for (const property of properties) {
+  const id = companyKey(property);
+  if (!groups.has(id)) groups.set(id,{id,name:property.company || (property.companyId ? 'Company ' + property.companyId : 'Unassigned'),properties:[]});
+  const group = groups.get(id);
+  if (property.company) group.name = property.company;
+  group.properties.push(property);
+ }
+ return Array.from(groups.values()).sort((a,b) => Number(a.id === 'unassigned') - Number(b.id === 'unassigned') || compare(a.name,b.name));
+}
+function parseDataset(name, input) {
+ const text = input.replace(/^\uFEFF/,'');
+ const raw = name.toLowerCase().endsWith('.csv') ? parseCSV(text) : JSON.parse(text);
+ if (raw?.kind === 'nar-qbr-snapshot') {
+  if (!Array.isArray(raw.portfolios) || !raw.portfolios.length || raw.portfolios.some(p => !p || typeof p.name !== 'string' || !p.name.trim())) throw new Error('The QBR file contains no valid portfolios.');
+  return { portfolios:raw.portfolios, national:{}, source:raw.source || 'Imported QBR snapshot' };
+ }
+ const records = Array.isArray(raw) ? raw : raw?.properties;
+ if (!Array.isArray(records) || !records.length) throw new Error('Choose a property CSV, property JSON or NAR QBR snapshot.');
+ if (records.length > 50000) throw new Error('The property import is limited to 50,000 rows.');
+ const properties = records.map(normalizeProperty);
+ if (new Set(properties.map(p => p.id)).size !== properties.length) throw new Error('The property file contains duplicate Command Center property IDs.');
+ return { properties, source:raw.source || name, capturedAt:raw.capturedAt };
+}
+function demoDataset() {
+ return parseDataset('Example',JSON.stringify({source:'Example data',properties:[
+  {id:'sample-1',name:'Harbor Point',managementCompany:'Example Residential',state:'VA',city:'Norfolk',market:'Hampton Roads',units:248,status:'Active',modules:'Trash Valet'},
+  {id:'sample-2',name:'Riverwalk',managementCompany:'Example Residential',state:'NC',city:'Charlotte',market:'Charlotte',units:180,status:'Active',modules:'Trash Valet'},
+  {id:'sample-3',name:'Lakeview',managementCompany:'Sample Property Group',state:'FL',city:'Tampa',market:'Tampa',units:312,status:'Inactive',modules:'Trash Valet, Services'},
+  {id:'sample-4',name:'The Landing',managementCompany:'Sample Property Group',state:'VA',city:'Chesapeake',market:'Hampton Roads',units:204,status:'Active',modules:'Services'},
+  {id:'sample-5',name:'Oak Commons',state:'NC',city:'Raleigh',market:'Raleigh',status:'Active',modules:'Trash Valet'}
+ ]}));
+}
+function table(rows, columns, emptyMessage = 'No verified records available.') {
+ if (!rows.length) return element('p',emptyMessage,'empty');
+ const wrap = element('div',null,'table-wrap');
+ const grid = element('table');
+ const head = grid.createTHead().insertRow();
+ for (const [,label,numeric] of columns) {
+  const th = element('th',label,numeric ? 'numeric' : '');
+  th.scope = 'col';
+  head.append(th);
+ }
+ const body = grid.createTBody();
+ for (const row of rows) {
+  const tr = body.insertRow();
+  for (const [key,,numeric,render] of columns) {
+   const td = tr.insertCell();
+   if (numeric) td.className = 'numeric';
+   if (render) td.append(render(row));
+   else td.textContent = format(row[key],key);
+  }
+ }
+ wrap.append(grid);
+ return wrap;
+}
+function showPage(container, rows, columns, state, label) {
+ const pages = Math.max(1,Math.ceil(rows.length / pageSize));
+ state.page = Math.min(pages,state.page);
+ const offset = (state.page - 1) * pageSize;
+ container.replaceChildren(table(rows.slice(offset,offset + pageSize),columns,'No matching ' + label + '.'));
+ if (!rows.length) return;
+ const pager = element('div',null,'pager');
+ const previous = button('Previous',() => { state.page--; showPage(container,rows,columns,state,label); });
+ const next = button('Next',() => { state.page++; showPage(container,rows,columns,state,label); });
+ previous.disabled = state.page === 1;
+ next.disabled = state.page === pages;
+ pager.append(element('small',format(offset + 1) + '–' + format(Math.min(offset + pageSize,rows.length)) + ' of ' + format(rows.length) + ' ' + label),previous,next);
+ container.append(pager);
+}
+function select(label,options,value,change) {
+ const wrap = element('label',label);
+ const field = element('select');
+ for (const [key,name] of options) {
+  const option = element('option',name);
+  option.value = key;
+  field.append(option);
+ }
+ field.value = value;
+ field.addEventListener('change',() => change(field.value));
+ wrap.append(field);
+ return wrap;
+}
+function search(label,value,change) {
+ const wrap = element('label',label);
+ const field = element('input');
+ field.type = 'search';
+ field.value = value;
+ field.addEventListener('input',() => change(field.value));
+ wrap.append(field);
+ return wrap;
+}
+function stateOptions(properties) {
+ return [['all','All states'],...countsBy(properties,'state').map(({name}) => [name,stateNames[name] || name]).sort((a,b) => compare(a[1],b[1]))];
+}
+function matches(property,state) {
+ return (state.status === 'all' || state.status === property.status) && (state.state === 'all' || state.state === property.state);
+}
+function resetFilters(state) {
+ Object.assign(state,{query:'',state:'all',status:'all',page:1});
+}
+function openPortfolio(portfolio) {
+ selected = portfolio;
+ tab = 'Overview';
+ resetFilters(directory);
+ render();
+ window.scrollTo(0,0);
+}
+function downloadCSV(rows) {
+ const columns = [['sourceId','Property ID'],['name','Property Name'],['company','Management Company'],['status','Status'],['units','Units'],['modules','Modules'],['city','City'],['state','State'],['zip','Zip'],['market','Market'],['region','Region'],['serviceDays','Service Days']];
+ const quote = value => {
+  let safe = String(value ?? '');
+  if (/^\s*[=+@-]|^[\t\r\n]/.test(safe)) safe = "'" + safe;
+  return '"' + safe.replaceAll('"','""') + '"';
+ };
+ const csv = [columns.map(([,label]) => quote(label)),...rows.map(row => columns.map(([key]) => quote(row[key])))].map(row => row.join(',')).join('\r\n');
+ const url = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+ const link = element('a');
+ link.href = url;
+ link.download = 'CCS-NAR-properties.csv';
+ link.click();
+ setTimeout(() => URL.revokeObjectURL(url),1000);
+}
+async function importFile(file) {
+ if (!file) return;
+ const current = ++revision;
+ try {
+  if (file.size > 15 * 1024 * 1024) throw new Error('Choose a file smaller than 15 MB.');
+  const data = parseDataset(file.name,await file.text());
+  if (current !== revision) return;
+  setDataset(data,'local');
+ } catch (error) {
+  if (current !== revision) return;
+  problem = 'Import failed. ' + error.message;
+  render();
+ }
+}
+function setDataset(data,nextMode) {
+ revision++;
+ dataset = data;
+ mode = nextMode;
+ selected = null;
+ problem = '';
+ resetFilters(filters);
+ render();
+}
+function sourceNotice() {
+ if (mode === 'local') {
+  const timestamp = dataset.capturedAt ? new Date(dataset.capturedAt) : null;
+  const dated = timestamp && !Number.isNaN(timestamp.valueOf()) ? ' · Captured ' + timestamp.toLocaleDateString('en-US',{timeZone:'America/New_York'}) : '';
+  return dataset.source + dated + ' · This session only';
+ }
+ if (mode === 'demo') return 'Example data';
+ if (mode === 'live') return 'Connected to Command Center';
+ return 'Import a Command Center snapshot or property export to open your portfolios.';
+}
+function renderHome() {
+ const head = element('div',null,'heading');
+ const title = element('div');
+ title.append(element('h1','National Accounts'),element('p','Management company portfolios and account reviews','subtitle'));
+ const tools = element('div',null,'toolbar');
+ const upload = element('input');
+ upload.type = 'file';
+ upload.accept = '.csv,.json,text/csv,application/json';
+ upload.hidden = true;
+ upload.addEventListener('change',() => importFile(upload.files[0]));
+ tools.append(button('Import properties or QBR',() => upload.click(),'primary'),upload);
+ if (dataset) tools.append(button('Clear data',() => setDataset(null,'empty')));
+ else tools.append(button('Preview example',() => setDataset(demoDataset(),'demo')));
+ if (API_BASE) tools.append(button('Refresh',load));
+ head.append(title,tools);
+ app.append(head,element('p',sourceNotice(),'notice'));
+ if (problem) {
+  const error = element('p',problem,'notice error');
+  error.setAttribute('role','alert');
+  app.append(error);
+ }
+ if (!dataset) return;
+
+ const totals = element('div');
+ const companyPanel = panel('Management companies');
+ const controls = element('div',null,'filters');
+ const listings = element('div');
+ const charts = element('div',null,'charts');
+ const properties = dataset.properties;
+ const portfolios = properties ? groupProperties(properties) : dataset.portfolios;
+ const portfolioById = new Map(portfolios.map(p => [p.id,p]));
+ const update = (key,value) => { filters[key] = value; filters.page = 1; draw(); };
+ controls.append(search('Search management companies',filters.query,value => update('query',value)));
+ if (properties) controls.append(select('Status',statusOptions,filters.status,value => update('status',value)),select('State',stateOptions(properties),filters.state,value => update('state',value)));
+ companyPanel.append(controls,listings);
+ app.append(totals,companyPanel,charts);
+ function draw() {
+  const query = filters.query.trim().toLowerCase();
+  const groups = (properties ? groupProperties(properties.filter(p => matches(p,filters))) : portfolios)
+   .filter(p => p.name.toLowerCase().includes(query));
+  const filtered = properties ? groups.flatMap(p => p.properties) : null;
+  const rows = groups.map(p => properties ? {...p,...summarize(p.properties)} : p);
+  const summary = properties ? {...summarize(filtered),companyCount:groups.filter(p => p.id !== 'unassigned').length} : dataset.national;
+  const keys = properties ? ['totalRecords','communities','inactive','unknown','companyCount','units','states','markets','unassigned','coverage']
+   : Object.keys(metrics).filter(key => summary?.[key] != null);
+  totals.replaceChildren(cards(summary,keys));
+  const columns = [['name','Management company',false,p => button(p.name,() => {
+   const full = portfolioById.get(p.id) || p;
+   openPortfolio(properties ? {...full,...summarize(full.properties)} : full);
+  },'portfolio-link')],['communities','Active',true],['units','Units on file',true],['states','States',true]];
+  if (properties) columns.splice(1,0,['totalRecords','Properties',true]);
+  showPage(listings,rows,columns,filters,'portfolios');
+  const leading = rows.filter(p => p.id !== 'unassigned' && Number.isFinite(p.totalRecords ?? p.communities))
+   .map(p => ({name:p.name,count:p.totalRecords ?? p.communities})).sort((a,b) => b.count - a.count || compare(a.name,b.name)).slice(0,10);
+  charts.replaceChildren(barChart('Largest portfolios by property count',leading));
+  if (properties) charts.append(barChart('Properties by state',countsBy(filtered,'state',code => stateNames[code] || code)));
+ }
+ draw();
+}
+
+function renderDirectory(section, properties, client) {
+ const controls = element('div',null,'filters');
+ const results = element('div');
+ const columns = [
+  ['name','Community',false,p => {
+   if (client || !p.sourceId) return element('span',p.name);
+   const link = element('a',p.name);
+   link.href = 'https://ccs-cc.com/properties/' + encodeURIComponent(p.sourceId);
+   link.target = '_blank';
+   link.rel = 'noopener noreferrer';
+   return link;
+  }],
+  ['status','Status',false,p => element('span',format(p.status),'status ' + (p.status || '').toLowerCase() + '-status')],
+  ['units','Units',true],['modules','Modules'],['city','City'],['state','State'],['market','Market'],['region','Region'],['serviceDays','Service days'],['review','Review flag']
+ ];
+ const rows = () => {
+  const query = directory.query.trim().toLowerCase();
+  return properties.filter(p => matches(p,directory) && [p.name,p.city,p.market,p.region,p.modules].some(value => String(value ?? '').toLowerCase().includes(query)))
+   .sort((a,b) => compare(a.name,b.name));
+ };
+ const draw = () => showPage(results,rows(),columns,directory,'properties');
+ const update = (key,value) => { directory[key] = value; directory.page = 1; draw(); };
+ controls.append(search('Search properties',directory.query,value => update('query',value)),
+  select('Status',statusOptions,directory.status,value => update('status',value)),
+  select('State',stateOptions(properties),directory.state,value => update('state',value)));
+ if (!client) controls.append(button('Export filtered CSV',() => { const filtered = rows(); if (filtered.length) downloadCSV(filtered); }));
+ section.append(controls,results);
+ draw();
+}
+
+function renderPortfolio(client) {
+ const p = selected;
+ if (!client) app.append(button('National Accounts',() => { selected = null; render(); },'back'));
+ const head = element('div',null,'heading');
+ const title = element('div');
+ title.append(element('h1',p.name),element('p',client ? 'Client account review' : 'Management company portfolio','subtitle'));
+ head.append(title);
+ const propertyData = Array.isArray(p.properties) && p.properties.length > 0;
+ if (mode === 'live' && !client) head.append(button('Copy client review link',async event => {
+  const control = event.currentTarget;
+  const result = element('p',null,'notice');
+  control.disabled = true;
+  try {
+   const share = await api('/shares',{method:'POST',body:JSON.stringify({portfolioId:p.id})});
+   if (!share.token) throw new Error('A link could not be generated.');
+   const url = new URL(location.href);
+   url.hash = 'review/' + encodeURIComponent(share.token);
+   try {
+    await navigator.clipboard.writeText(url.href);
+    result.textContent = 'Client review link copied.';
+   } catch {
+    const link = element('a','Open client review link');
+    link.href = url.href;
+    result.append(link);
+   }
+  } catch (error) {
+   result.textContent = error.message;
+  } finally {
+   control.disabled = false;
+  }
+  result.setAttribute('role','status');
+  head.after(result);
+ },'primary'));
+ app.append(head);
+ if (p.source || !client) app.append(element('p',p.source || sourceNotice(),'notice'));
+ const navigation = element('nav');
+ navigation.setAttribute('aria-label','Portfolio sections');
+ const content = element('div');
+ for (const name of tabs) {
+  const control = button(name,() => { tab = name; draw(); });
+  control.dataset.section = name;
+  navigation.append(control);
+ }
+ app.append(navigation,content);
+ function metricPanel(keys,message) {
+  content.append(cards(p,keys));
+  if (keys.every(key => p[key] == null)) content.append(element('p',message,'notice'));
+ }
+ function draw() {
+  content.replaceChildren();
+  for (const control of navigation.children) control.setAttribute('aria-pressed',String(control.dataset.section === tab));
+  switch (tab) {
+   case 'Overview': {
+    content.append(cards(p, propertyData && p.totalRecords != null
+     ? ['totalRecords','communities','inactive','unknown','units','states','markets','regions','coverage','missingIds','reviewCount']
+     : ['communities','units','states','success','penetration','opportunities','coverage']));
+    const charts = element('div',null,'charts');
+    charts.append(barChart('Properties by state',p.byState || countsBy(p.properties || [],'state',code => stateNames[code] || code)));
+    if (propertyData) charts.append(barChart('Largest markets by property count',countsBy(p.properties,'market').slice(0,10)));
+    content.append(charts);
+    break;
+   }
+   case 'Service performance':
+    metricPanel(['scheduled','missed','success','audit'],'Service completion, schedule history, and audits are required for these metrics.');
+    break;
+   case 'Concerns & violations':
+    metricPanel(['residentConcerns','communityConcerns','violations','resolved'],'Concern and violation records are required for these metrics.');
+    break;
+   case 'Growth':
+    metricPanel(['penetration','opportunities','added','lost'],'Portfolio inventory and dated account records are required for growth metrics.');
+    if (p.byMarket?.length) content.append(barChart('Market opportunities',p.byMarket));
+    break;
+   case 'Day services': {
+    const section = panel('Day services');
+    section.append(table(p.services || [],[['name','Service'],['completed','Completed',true],['upcoming','Upcoming',true]]));
+    content.append(section);
+    break;
+   }
+   case 'Contracts':
+    metricPanel(['expiring','retention'],'Contract records and end dates are required for these metrics.');
+    break;
+   case 'Communities': {
+    const section = panel('Property directory');
+    if (propertyData) renderDirectory(section,p.properties,client);
+    else section.append(element('p','This review has no individual property rows.','empty'));
+    content.append(section);
+    break;
+   }
+   case 'Account review': {
+    const section = panel('Account review actions');
+    section.append(table(p.actions || [],[['name','Action'],['due','Due date'],['status','Status']]));
+    content.append(section);
+    break;
+   }
+  }
+ }
+ draw();
+}
+function render() {
+ app.replaceChildren();
+ if (selected) renderPortfolio(mode === 'client');
+ else renderHome();
+}
+async function api(path,options = {}) {
+ if (!API_BASE) throw new Error('The account review service is unavailable.');
+ const response = await fetch(API_BASE + path,{
+  ...options, credentials:'include', headers:options.body ? {'Content-Type':'application/json'} : undefined
+ });
+ if (!response.ok) throw new Error('The account review request could not be completed.');
+ return response.json();
+}
+async function load() {
+ const request = ++revision;
+ const share = location.hash.match(/^#review\/(.+)$/);
+ if (share) {
+  try {
+   const portfolio = await api('/review/' + encodeURIComponent(decodeURIComponent(share[1])));
+   if (request !== revision) return;
+   if (typeof portfolio?.name !== 'string') throw new Error('Invalid review.');
+   dataset = null;
+   selected = portfolio;
+   tab = 'Overview';
+   resetFilters(directory);
+   mode = 'client';
+   render();
+  } catch {
+   if (request !== revision) return;
+   app.replaceChildren(element('h1','Client review unavailable'),element('p','This review link may be invalid, expired, or unavailable.','notice'));
+  }
+  return;
+ }
+ if (API_BASE) {
+  try {
+   const data = await api('/portfolios');
+   if (request !== revision) return;
+   if (!Array.isArray(data?.portfolios)) throw new Error('Invalid portfolio response.');
+   setDataset(data,'live');
+   return;
+  } catch {
+   if (request !== revision) return;
+   if (!dataset) problem = 'The live portfolio service is unavailable.';
+  }
+ }
+ if (mode === 'client') setDataset(null,'empty');
+ else render();
+}
+window.addEventListener('hashchange',load);
+load();
+</script>
+</body>
+</html>

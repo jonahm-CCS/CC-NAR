@@ -1,15 +1,33 @@
-# CCS-NAR — National Account Review
+# CCS National Account Review
 
-Public GitHub Pages frontend for Community Concierge Services. No real customer data or credentials are included. The preview is synthetic.
+CCS-NAR is a static dashboard for reviewing management company portfolios across Community Concierge Services. The repository contains application code and synthetic example data.
 
-## Publish
-In repository Settings > Pages choose Deploy from a branch, main, / (root). Save. The expected URL is https://jonahm-ccs.github.io/CC-NAR/.
+## Run and import
 
-## Integration contract
-The frontend requires a separately deployed HTTPS API. Set API_BASE in index.html after configuring authentication and CORS. GET /portfolios returns {portfolios:[],national:{}} for authorized CCS staff only. POST /shares accepts {portfolioId} and returns {token} for authorized staff only. GET /review/:token returns one sanitized portfolio. Generate cryptographically random tokens server-side, store hashes, enforce expiration and revocation, rate-limit requests, and never return other portfolios or employee/payroll/financial records in the client response. Do not implement sharing by filtering public data in JavaScript. Configure session authentication and CSRF protection for staff requests.
+1. Open `index.html` in a browser or open the published GitHub Pages site.
+2. Select **Import properties or QBR** and choose a Command Center snapshot, a Properties CSV export, or a NAR QBR JSON file.
+3. Filter the national view by company, state, or property status. Open a company to see its property directory, jump to individual records in Command Center, or export filtered rows as CSV.
 
-## CC ingestion
-Read authorized management-company, property, schedule, service completion, concern, violation, audit, contract and day-service records from Command Center using a least-privilege server-side identity. Verify actual Firebase schema before writing adapters. Group by immutable management-company IDs, preserve historical assignments, deduplicate logical service events, exclude contractual non-service days, and represent unknown metrics as null. National success rate must be weighted by eligible scheduled events, not average portfolio percentages. Never infer missing completion status as missed. Compare equivalent periods. Maintain data freshness and coverage indicators. Available portfolio inventory and growth opportunities require verified external inventory or CC prospect records.
+Files are parsed in the browser and kept in memory for the current session. A reload clears the imported data. Use **Clear data** to remove it immediately. Each new import replaces the current view.
 
-## Current state
-Initial frontend only. Live integration, authentication, sharing backend, complete analytics, and deployment testing remain pending. No real client link can be generated yet.
+A Command Center snapshot is a JSON object with `kind: "nar-property-snapshot"`, optional `capturedAt` and `source`, and a `properties` array. Each property can include `id`, `name`, `company`, `companyId`, `status`, `modules`, `units`, `city`, `state`, `zip`, `market`, `region`, and `serviceDays`. Only the name is required. Exported rows without company assignments stay under **Unassigned**. Unknown statuses and missing unit counts stay unknown. Unit totals include the records shown by the current filter.
+
+Current Command Center Properties exports can be missing company assignments, status, and property IDs even when the signed-in Properties page shows those values. A snapshot captured from the active and inactive views preserves that coverage.
+
+A QBR import uses `kind: "nar-qbr-snapshot"` and a `portfolios` array. QBR counts and opportunities come from the supplied review. Verified service performance, concerns, violations, contracts, day services, and growth require their own source records. A property snapshot leaves those fields empty.
+
+## GitHub Pages
+
+In repository **Settings → Pages**, select **Deploy from a branch**, then `main` and `/ (root)`. The expected URL is <https://jonahm-ccs.github.io/CC-NAR/>. Keep Command Center snapshots and credentials outside the repository.
+
+## Live integration
+
+The static dashboard has an optional HTTPS API configuration in `index.html`. Deployment of a compatible authenticated service is required for live sync and client links.
+
+- `GET /portfolios` returns `{portfolios, national}` for authorized staff.
+- `POST /shares` accepts `{portfolioId}` and returns `{token}` for authorized staff.
+- `GET /review/:token` returns one sanitized portfolio for a valid, unexpired token.
+
+Use a scoped Command Center integration identity and authorize every staff request server-side. Apply CORS and CSRF controls for credentialed requests. Store hashes of random review tokens, expire and revoke them server-side, and limit review responses to the intended customer data. Keep employee, payroll, and internal financial records out of the client response.
+
+When ingesting performance data, verify the Command Center schema and reporting period, preserve historical management assignments, deduplicate service events, and exclude contractual non-service days. Aggregate national service success using eligible service-event counts. Leave missing outcomes unknown.
