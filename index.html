@@ -82,7 +82,7 @@ const metrics = {
  totalRecords:'Property records',communities:'Active communities',inactive:'Inactive properties',unknown:'Status unknown',
  companyCount:'Management companies',units:'Units on file',states:'States',markets:'Markets',regions:'Regions',
  unassigned:'Unassigned properties',missingIds:'Missing CC property IDs',reviewCount:'Office or test names',coverage:'Unit coverage',
- success:'Service success rate',audit:'Audit completion',scheduled:'Scheduled service days',missed:'Missed service days',
+ auditsCompleted:'Completed audits', ratingCount:'Ratings submitted', averageRating:'Average rating / 10', success:'Service success rate',audit:'Audit completion',scheduled:'Scheduled service days',missed:'Missed service days',
  residentConcerns:'Resident concerns',communityConcerns:'Community concerns',violations:'Violations reported',resolved:'Violations addressed',
  penetration:'Portfolio penetration',opportunities:'In-market opportunities',added:'New communities',lost:'Communities rolled off',
  expiring:'Contracts expiring in 90 days',retention:'Retention rate'
@@ -209,7 +209,14 @@ function normalizeProperty(raw,index) {
  const status = get('propertystatus','status','active').toLowerCase();
  const rawUnits = get('unitcount','units','totalunits','numberofunits').replaceAll(',','');
  const state = get('state').toUpperCase();
+ const reportNumber = (key,max = Infinity,integer = true) => {
+  const value = get(key);
+  const number = Number(value);
+  return value && Number.isFinite(number) && number >= 0 && number <= max && (!integer || Number.isSafeInteger(number)) ? number : null;
+ };
  return {
+  violations:reportNumber('violations'), auditsCompleted:reportNumber('auditscompleted'),
+  ratingCount:reportNumber('ratingcount'), averageRating:reportNumber('averagerating',10,false),
   id: sourceId ? 'cc:' + sourceId : 'row:' + (index + 1), sourceId, name, companyId, company,
   status: ['active','true','yes','1'].includes(status) ? 'Active' : ['inactive','archived','false','no','0','terminated'].includes(status) ? 'Inactive' : 'Unknown',
   units: /^\d+$/.test(rawUnits) && Number.isSafeInteger(Number(rawUnits)) ? Number(rawUnits) : null,
@@ -240,6 +247,19 @@ function summarize(properties) {
   reviewCount:properties.filter(p => p.review).length
  };
 }
+function operationalTotals(properties) {
+ const total = key => {
+  const values = properties.map(property => property[key]).filter(value => value != null);
+  return values.length ? values.reduce((sum,value) => sum + value,0) : null;
+ };
+ const rated = properties.filter(p => p.ratingCount > 0 && p.averageRating != null);
+ const ratingCount = rated.reduce((sum,p) => sum + p.ratingCount,0);
+ return {
+  violations:total('violations'), auditsCompleted:total('auditsCompleted'),
+  ratingCount:total('ratingCount'),
+  averageRating:ratingCount ? Math.round(rated.reduce((sum,p) => sum + p.averageRating * p.ratingCount,0) / ratingCount * 10) / 10 : null
+ };
+}
 function groupProperties(properties) {
  const groups = new Map();
  for (const property of properties) {
@@ -263,7 +283,7 @@ function parseDataset(name, input) {
  if (records.length > 50000) throw new Error('The property import is limited to 50,000 rows.');
  const properties = records.map(normalizeProperty);
  if (new Set(properties.map(p => p.id)).size !== properties.length) throw new Error('The property file contains duplicate Command Center property IDs.');
- return { properties, source:raw.source || name, capturedAt:raw.capturedAt };
+ return { properties, source:raw.source || name, capturedAt:raw.capturedAt, reporting:raw.reporting };
 }
 function demoDataset() {
  return parseDataset('Example',JSON.stringify({source:'Example data',properties:[
@@ -454,7 +474,7 @@ function renderHome() {
   totals.replaceChildren(cards(summary,keys));
   const columns = [['name','Management company',false,p => button(p.name,() => {
    const full = portfolioById.get(p.id) || p;
-   openPortfolio(properties ? {...full,...summarize(full.properties)} : full);
+   openPortfolio(properties ? {...full,...summarize(full.properties),...operationalTotals(full.properties)} : full);
   },'portfolio-link')],['communities','Active',true],['units','Units on file',true],['states','States',true]];
   if (properties) columns.splice(1,0,['totalRecords','Properties',true]);
   showPage(listings,rows,columns,filters,'portfolios');
@@ -547,6 +567,14 @@ function renderPortfolio(client) {
   content.append(cards(p,keys));
   if (keys.every(key => p[key] == null)) content.append(element('p',message,'notice'));
  }
+ function reportDetails(title,keys,note) {
+  const rows = (p.properties || []).filter(property => keys.some(key => property[key] != null));
+  if (!rows.length) return;
+  const section = panel(title);
+  section.append(element('p',note + ' · ' + rows.length + ' matched properties of ' + p.properties.length + ' in the portfolio.','notice'));
+  section.append(table(rows,[['name','Property'],...keys.map(key => [key,metrics[key],true])]));
+  content.append(section);
+ }
  function draw() {
   content.replaceChildren();
   for (const control of navigation.children) control.setAttribute('aria-pressed',String(control.dataset.section === tab));
@@ -563,9 +591,15 @@ function renderPortfolio(client) {
    }
    case 'Service performance':
     metricPanel(['scheduled','missed','success','audit'],'Service completion, schedule history, and audits are required for these metrics.');
+    if (p.auditsCompleted != null || p.ratingCount != null) {
+     content.append(cards(p,['auditsCompleted','ratingCount','averageRating']));
+     reportDetails('Audit completions',['auditsCompleted'],dataset?.reporting?.stats || 'Imported Command Center statistics');
+     reportDetails('Property ratings',['ratingCount','averageRating'],dataset?.reporting?.ratings || 'Imported Command Center ratings');
+    }
     break;
    case 'Concerns & violations':
     metricPanel(['residentConcerns','communityConcerns','violations','resolved'],'Concern and violation records are required for these metrics.');
+    reportDetails('Reported violations',['violations'],dataset?.reporting?.stats || 'Imported Command Center statistics');
     break;
    case 'Growth':
     metricPanel(['penetration','opportunities','added','lost'],'Portfolio inventory and dated account records are required for growth metrics.');
