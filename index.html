@@ -65,6 +65,11 @@ nav button[aria-pressed=true]{color:var(--cyan)}
 @media(max-width:470px){.overview-grid .cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .inactive-toggle{display:flex;align-items:center;gap:9px;min-width:0;padding:10px 12px;color:var(--ink);font-size:.85rem;cursor:pointer}
 .inactive-toggle input{width:1.1rem;height:1.1rem;margin:0;flex:none;accent-color:var(--blue)}
+.portfolio-rating{border-color:#24617a;background:linear-gradient(125deg,#112c3c,#0d1824 76%)}
+.rating-badge{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.35rem .6rem;padding:.32rem .55rem;border:1px solid currentColor;border-radius:.55rem;color:#77ddbb;line-height:1.3}
+.rating-badge strong{white-space:nowrap;font-variant-numeric:tabular-nums}.rating-badge span{font-size:.76rem}
+.rating-badge[data-band="Happy"]{color:#b5dc80}.rating-badge[data-band="Neutral"]{color:#f5d276}.rating-badge[data-band="Poor"]{color:#ffb170}.rating-badge[data-band="Very Poor"]{color:#ffa0a3}
+.rating-coverage{display:inline-flex;flex-direction:column;vertical-align:middle;margin:.4rem 0 .4rem 1rem;gap:.15rem}.portfolio-rating .rating-badge strong{font-size:1.25rem}.rating-empty{color:var(--muted);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -84,7 +89,7 @@ const metrics = {
  totalRecords:'Property records',communities:'Active communities',inactive:'Inactive properties',unknown:'Status unknown',
  companyCount:'Management companies',units:'Units on file',states:'States',markets:'Markets',regions:'Regions',
  unassigned:'Unassigned properties',missingIds:'Missing CC property IDs',reviewCount:'Office or test names',coverage:'Unit coverage',
- auditsCompleted:'Completed audits', ratingCount:'Ratings submitted', averageRating:'Average rating / 10', success:'Service success rate',audit:'Audit completion',scheduled:'Scheduled service days',missed:'Missed service days',
+ auditsCompleted:'Completed audits', ratingCount:'Ratings submitted', averageRating:'Portfolio average / 10', success:'Service success rate',audit:'Audit completion',scheduled:'Scheduled service days',missed:'Missed service days',
  residentConcerns:'Resident concerns',communityConcerns:'Community concerns',violations:'Violations reported',resolved:'Violations addressed',
  penetration:'Portfolio penetration',opportunities:'In-market opportunities',added:'New communities',lost:'Communities rolled off',
  activeContracts:'Properties in Active filter',pastEndDate:'Properties in Past end date filter', expiring:'Contracts expiring in 90 days',retention:'Retention rate'
@@ -255,11 +260,10 @@ function operationalTotals(properties) {
   return values.length ? values.reduce((sum,value) => sum + value,0) : null;
  };
  const rated = properties.filter(p => p.ratingCount > 0 && p.averageRating != null);
- const ratingCount = rated.reduce((sum,p) => sum + p.ratingCount,0);
  return {
   violations:total('violations'), auditsCompleted:total('auditsCompleted'),
   ratingCount:total('ratingCount'),
-  averageRating:ratingCount ? Math.round(rated.reduce((sum,p) => sum + p.averageRating * p.ratingCount,0) / ratingCount * 10) / 10 : null
+  averageRating:rated.length ? rated.reduce((sum,p) => sum + p.averageRating,0) / rated.length : null
  };
 }
 function groupProperties(properties) {
@@ -490,6 +494,25 @@ function renderHome() {
  draw();
 }
 
+function ratingBadge(score,count) {
+ if (score == null || !(count > 0)) return element('span','Not rated','rating-empty');
+ const category = score <= 2 ? 'Very Poor' : score <= 4 ? 'Poor' : score <= 6 ? 'Neutral' : score <= 8 ? 'Happy' : 'Very Happy';
+ const badge = element('span',null,'rating-badge');
+ badge.dataset.band = category;
+ badge.append(element('strong',score.toFixed(1) + ' / 10'),element('span',category));
+ return badge;
+}
+function portfolioRatingPanel(p) {
+ const section = panel('Community ratings');
+ section.classList.add('portfolio-rating');
+ const rated = p.properties.filter(property => property.averageRating != null && property.ratingCount > 0).length;
+ const coverage = element('div',null,'rating-coverage');
+ coverage.append(element('strong',rated + ' of ' + p.properties.length + ' communities rated'),
+  element('small',rated ? format(p.ratingCount) + ' submitted ratings · Each rated community counts equally' : 'No verified ratings in this view'));
+ section.append(ratingBadge(p.averageRating,p.ratingCount),coverage);
+ if (dataset?.reporting?.ratings) section.append(element('p',dataset.reporting.ratings,'subtitle'));
+ return section;
+}
 function renderDirectory(section, properties, client) {
  const controls = element('div',null,'filters');
  const results = element('div');
@@ -502,6 +525,7 @@ function renderDirectory(section, properties, client) {
    link.rel = 'noopener noreferrer';
    return link;
   }],
+  ['averageRating','CC rating',false,p => ratingBadge(p.averageRating,p.ratingCount)],['ratingCount','Responses',true],
   ['status','Status',false,p => element('span',format(p.status),'status ' + (p.status || '').toLowerCase() + '-status')],
   ['units','Units',true],['modules','Modules'],['city','City'],['state','State'],['market','Market'],['region','Region'],['serviceDays','Service days'],['review','Review flag']
  ];
@@ -618,7 +642,7 @@ function renderPortfolio(client) {
   if (!rows.length) return;
   const section = panel(title);
   section.append(element('p',note + ' · ' + rows.length + ' matched properties of ' + p.properties.length + ' in the portfolio.','notice'));
-  section.append(table(rows,[['name','Property'],...keys.map(key => [key,metrics[key],true])]));
+  section.append(table(rows,[['name','Property'],...keys.map(key => key === 'averageRating' ? [key,'CC rating',false,property => ratingBadge(property.averageRating,property.ratingCount)] : [key,metrics[key],true])]));
   content.append(section);
  }
  function draw() {
@@ -626,6 +650,7 @@ function renderPortfolio(client) {
   for (const control of navigation.children) control.setAttribute('aria-pressed',String(control.dataset.section === tab));
   switch (tab) {
    case 'Overview': {
+    if (propertyData) content.append(portfolioRatingPanel(p));
     content.append(cards(p, propertyData && p.totalRecords != null
      ? ['totalRecords','communities','inactive','unknown','units','states','markets','regions','coverage','missingIds','reviewCount']
      : ['communities','units','states','success','penetration','opportunities','coverage']));
@@ -757,7 +782,7 @@ async function load() {
    if (!response.ok) throw new Error('Snapshot unavailable.');
    const snapshot = await response.json();
    try {
-    const operationsResponse = await fetch('./operations.json?v=0c167cd',{cache:'no-cache'});
+    const operationsResponse = await fetch('./operations.json?v=ratings-20261201',{cache:'no-cache'});
     if (operationsResponse.ok) {
      const operations = await operationsResponse.json();
      snapshot.properties = snapshot.properties.map(property => ({
