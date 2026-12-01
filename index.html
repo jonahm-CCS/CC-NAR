@@ -388,7 +388,7 @@ function downloadCSV(rows) {
  link.click();
  setTimeout(() => URL.revokeObjectURL(url),1000);
 }
-async function importFile(file) {
+async function importFile(file, portfolioId, section) {
  if (!file) return;
  const current = ++revision;
  try {
@@ -396,6 +396,14 @@ async function importFile(file) {
   const data = parseDataset(file.name,await file.text());
   if (current !== revision) return;
   setDataset(data,'local');
+  if (portfolioId) {
+   const portfolio = (data.properties ? groupProperties(data.properties) : data.portfolios).find(p => p.id === portfolioId);
+   if (portfolio) {
+    selected = data.properties ? {...portfolio,...summarize(portfolio.properties),...operationalTotals(portfolio.properties)} : portfolio;
+    tab = section;
+    render();
+   }
+  }
  } catch (error) {
   if (current !== revision) return;
   problem = 'Import failed. ' + error.message;
@@ -578,6 +586,19 @@ function renderPortfolio(client) {
  function draw() {
   content.replaceChildren();
   for (const control of navigation.children) control.setAttribute('aria-pressed',String(control.dataset.section === tab));
+  if (!client && ['Service performance','Concerns & violations'].includes(tab)) {
+   const section = tab;
+   const upload = element('input');
+   upload.type = 'file';
+   upload.accept = '.json,application/json';
+   upload.hidden = true;
+   upload.addEventListener('change',() => importFile(upload.files[0],p.id,section));
+   const controls = element('div',null,'toolbar');
+   controls.append(button('Import operational snapshot',() => upload.click(),'primary'),upload);
+   if (mode === 'published') controls.append(element('small','Import the Command Center operational JSON to show matched portfolio figures.'));
+   if (problem) controls.append(element('p',problem,'notice error'));
+   content.append(controls);
+  }
   switch (tab) {
    case 'Overview': {
     content.append(cards(p, propertyData && p.totalRecords != null
