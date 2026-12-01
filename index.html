@@ -520,19 +520,60 @@ function renderDirectory(section, properties, client) {
  draw();
 }
 
+function openSharedPortfolio() {
+ const id = new URLSearchParams(location.hash.slice(1)).get('portfolio');
+ if (!id || mode !== 'published') return;
+ const portfolio = groupProperties(dataset.properties).find(p => p.id === id);
+ if (portfolio) {
+  openPortfolio({...portfolio,...summarize(portfolio.properties),...operationalTotals(portfolio.properties)});
+ } else {
+  selected = null;
+  problem = 'This portfolio is unavailable in the published snapshot.';
+  render();
+ }
+}
+async function sharePortfolio(portfolio,feedback) {
+ const url = new URL(location.pathname,location.origin);
+ url.hash = new URLSearchParams({portfolio:portfolio.id}).toString();
+ try {
+  await navigator.clipboard.writeText(url.href);
+  feedback.textContent = 'Link copied.';
+ } catch {
+  const field = element('input');
+  field.type = 'text';
+  field.readOnly = true;
+  field.value = url.href;
+  field.setAttribute('aria-label','Portfolio link');
+  feedback.replaceChildren(field);
+  field.focus();
+  field.select();
+ }
+}
 function renderPortfolio(client) {
  const visible = Array.isArray(selected.properties) ? selected.properties.filter(visibleProperty) : null;
  const p = visible && visible.length !== selected.properties.length
   ? {...selected,properties:visible,...(dataset?.properties ? {...summarize(visible),...operationalTotals(visible)} : {})}
   : selected;
- if (!client) app.append(button('National Accounts',() => { selected = null; render(); },'back'));
+ if (!client) app.append(button('National Accounts',() => {
+  if (new URLSearchParams(location.hash.slice(1)).has('portfolio')) history.replaceState(null,'',location.pathname + location.search);
+  selected = null;
+  problem = '';
+  render();
+ },'back'));
  const head = element('div',null,'heading');
  const title = element('div');
  title.append(element('h1',p.name),element('p',client ? 'Client account review' : 'Management company portfolio','subtitle'));
  head.append(title);
  const propertyData = Array.isArray(p.properties) && p.properties.length > 0;
- if (visible && !client) head.append(inactiveCheckbox());
- if (mode === 'live' && !client) head.append(button('Copy client review link',async event => {
+ const controls = element('div',null,'toolbar');
+ if (visible && !client) controls.append(inactiveCheckbox());
+ if (!client && mode === 'published') {
+  const feedback = element('span');
+  feedback.setAttribute('role','status');
+  controls.append(button('Share',() => sharePortfolio(p,feedback),'primary'),feedback);
+ }
+ if (controls.childElementCount) head.append(controls);
+ if (mode === 'live' && !client) head.append(button('Share',async event => {
   const control = event.currentTarget;
   const result = element('p',null,'notice');
   control.disabled = true;
@@ -739,11 +780,15 @@ async function load() {
    const data = parseDataset('properties.json',JSON.stringify(snapshot));
    if (request !== revision) return;
    setDataset(data,'published');
+   openSharedPortfolio();
    return;
   } catch { if (request !== revision) return; }
  }
  if (mode === 'client') setDataset(null,'empty');
- else render();
+ else {
+  render();
+  openSharedPortfolio();
+ }
 }
 window.addEventListener('hashchange',load);
 load();
