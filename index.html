@@ -85,7 +85,7 @@ const metrics = {
  auditsCompleted:'Completed audits', ratingCount:'Ratings submitted', averageRating:'Average rating / 10', success:'Service success rate',audit:'Audit completion',scheduled:'Scheduled service days',missed:'Missed service days',
  residentConcerns:'Resident concerns',communityConcerns:'Community concerns',violations:'Violations reported',resolved:'Violations addressed',
  penetration:'Portfolio penetration',opportunities:'In-market opportunities',added:'New communities',lost:'Communities rolled off',
- expiring:'Contracts expiring in 90 days',retention:'Retention rate'
+ activeContracts:'Properties in Active filter',pastEndDate:'Properties in Past end date filter', expiring:'Contracts expiring in 90 days',retention:'Retention rate'
 };
 const percent = new Set(['coverage','success','audit','penetration','retention']);
 const statusOptions = [['all','All statuses'],['Active','Active'],['Inactive','Inactive'],['Unknown','Unknown']];
@@ -221,7 +221,7 @@ function normalizeProperty(raw,index) {
   status: ['active','true','yes','1'].includes(status) ? 'Active' : ['inactive','archived','false','no','0','terminated'].includes(status) ? 'Inactive' : 'Unknown',
   units: /^\d+$/.test(rawUnits) && Number.isSafeInteger(Number(rawUnits)) ? Number(rawUnits) : null,
   state: stateCodes.get(state) || state, city:get('city'), market:get('market'), region:get('region'),
-  zip:get('zip','zipcode'), modules:get('modules'), serviceDays:get('servicedays'),
+  contractStatus:get('contractstatus'), zip:get('zip','zipcode'), modules:get('modules'), serviceDays:get('servicedays'),
   review: /\b(test|office)\b/i.test(name) ? 'Verify property type' : ''
  };
 }
@@ -649,9 +649,21 @@ function renderPortfolio(client) {
     content.append(section);
     break;
    }
-   case 'Contracts':
+   case 'Contracts': {
+    const records = (p.properties || []).filter(property => property.contractStatus);
+    if (records.length) {
+     const section = panel('Command Center contract status');
+     section.append(element('p',records.length + ' matched properties of ' + p.properties.length + '. December 1, 2026 filter results. A property can appear in both categories.','notice'));
+     section.append(cards({
+      activeContracts:records.filter(property => property.contractStatus.includes('Active')).length,
+      pastEndDate:records.filter(property => property.contractStatus.includes('Past end date')).length
+     },['activeContracts','pastEndDate']));
+     section.append(table(records,[['name','Property'],['contractStatus','Contract status']]));
+     content.append(section);
+    }
     metricPanel(['expiring','retention'],'Contract records and end dates are required for these metrics.');
     break;
+   }
    case 'Communities': {
     const section = panel('Property directory');
     if (propertyData) renderDirectory(section,p.properties,client);
@@ -727,6 +739,17 @@ async function load() {
       ...property, ...operations.properties[property.id]
      }));
      snapshot.reporting = operations.reporting;
+    }
+   } catch { /* Property inventory is available independently. */ }
+   try {
+    const contractResponse = await fetch('./contracts.json?v=20261201',{cache:'no-cache'});
+    if (contractResponse.ok) {
+     const byStatus = await contractResponse.json();
+     const active = new Set(byStatus.Active);
+     const pastEnd = new Set(byStatus['Past end date']);
+     snapshot.properties = snapshot.properties.map(property => ({
+      ...property, contractStatus:[active.has(property.id) && 'Active',pastEnd.has(property.id) && 'Past end date'].filter(Boolean).join(' / ')
+     }));
     }
    } catch { /* Property inventory is available independently. */ }
    const data = parseDataset('properties.json',JSON.stringify(snapshot));
