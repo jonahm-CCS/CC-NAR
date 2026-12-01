@@ -712,7 +712,7 @@ async function load() {
    if (!response.ok) throw new Error('Snapshot unavailable.');
    const snapshot = await response.json();
    try {
-    const operationsResponse = await fetch('./operations.json');
+    const operationsResponse = await fetch('./operations.json?v=0c167cd',{cache:'no-cache'});
     if (operationsResponse.ok) {
      const operations = await operationsResponse.json();
      snapshot.properties = snapshot.properties.map(property => ({
