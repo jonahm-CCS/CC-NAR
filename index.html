@@ -63,6 +63,8 @@ nav button[aria-pressed=true]{color:var(--cyan)}
 .distribution-legend{display:flex;flex-wrap:wrap;gap:5px 14px;margin-top:7px}
 @media(max-width:830px){.overview-grid{grid-template-columns:minmax(0,1fr)}.overview-grid .charts{grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr))}}
 @media(max-width:470px){.overview-grid .cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.inactive-toggle{display:flex;align-items:center;gap:9px;min-width:0;padding:10px 12px;color:var(--ink);font-size:.85rem;cursor:pointer}
+.inactive-toggle input{width:1.1rem;height:1.1rem;margin:0;flex:none;accent-color:var(--blue)}
 </style>
 </head>
 <body>
@@ -97,7 +99,7 @@ let selected = null;
 let tab = 'Overview';
 let problem = '';
 let revision = 0;
-let loadPublished = true;
+let showInactive = false;
 
 function element(tag, text, classes) {
  const node = document.createElement(tag);
@@ -360,8 +362,31 @@ function search(label,value,change) {
 function stateOptions(properties) {
  return [['all','All states'],...countsBy(properties,'state').map(({name}) => [name,stateNames[name] || name]).sort((a,b) => compare(a[1],b[1]))];
 }
+function visibleProperty(property) {
+ return showInactive || property.status !== 'Inactive';
+}
+function visibleStatusOptions() {
+ return showInactive ? statusOptions : statusOptions.filter(([value]) => value !== 'Inactive');
+}
+function inactiveCheckbox() {
+ const label = element('label',null,'inactive-toggle');
+ const checkbox = element('input');
+ checkbox.type = 'checkbox';
+ checkbox.checked = showInactive;
+ checkbox.addEventListener('change',() => {
+  showInactive = checkbox.checked;
+  for (const state of [filters,directory]) {
+   if (!showInactive && state.status === 'Inactive') state.status = 'all';
+   state.page = 1;
+  }
+  render();
+  app.querySelector('.inactive-toggle input')?.focus();
+ });
+ label.append(checkbox,element('span','Show inactive properties'));
+ return label;
+}
 function matches(property,state) {
- return (state.status === 'all' || state.status === property.status) && (state.state === 'all' || state.state === property.state);
+ return visibleProperty(property) && (state.status === 'all' || state.status === property.status) && (state.state === 'all' || state.state === property.state);
 }
 function resetFilters(state) {
  Object.assign(state,{query:'',state:'all',status:'all',page:1});
@@ -388,28 +413,6 @@ function downloadCSV(rows) {
  link.click();
  setTimeout(() => URL.revokeObjectURL(url),1000);
 }
-async function importFile(file, portfolioId, section) {
- if (!file) return;
- const current = ++revision;
- try {
-  if (file.size > 15 * 1024 * 1024) throw new Error('Choose a file smaller than 15 MB.');
-  const data = parseDataset(file.name,await file.text());
-  if (current !== revision) return;
-  setDataset(data,'local');
-  if (portfolioId) {
-   const portfolio = (data.properties ? groupProperties(data.properties) : data.portfolios).find(p => p.id === portfolioId);
-   if (portfolio) {
-    selected = data.properties ? {...portfolio,...summarize(portfolio.properties),...operationalTotals(portfolio.properties)} : portfolio;
-    tab = section;
-    render();
-   }
-  }
- } catch (error) {
-  if (current !== revision) return;
-  problem = 'Import failed. ' + error.message;
-  render();
- }
-}
 function setDataset(data,nextMode) {
  revision++;
  dataset = data;
@@ -420,29 +423,17 @@ function setDataset(data,nextMode) {
  render();
 }
 function sourceNotice() {
- if (mode === 'local') {
-  const timestamp = dataset.capturedAt ? new Date(dataset.capturedAt) : null;
-  const dated = timestamp && !Number.isNaN(timestamp.valueOf()) ? ' · Captured ' + timestamp.toLocaleDateString('en-US',{timeZone:'America/New_York'}) : '';
-  return dataset.source + dated + ' · This session only';
- }
  if (mode === 'published') return (dataset.reporting ? 'Published Command Center property and operations snapshot · ' : 'Published Command Center property snapshot · ') + new Date(dataset.capturedAt).toLocaleDateString('en-US',{timeZone:'America/New_York'});
  if (mode === 'demo') return 'Example data';
  if (mode === 'live') return 'Connected to Command Center';
- return 'Import a Command Center snapshot or property export to open your portfolios.';
+ return 'The published Command Center snapshot is unavailable.';
 }
 function renderHome() {
  const head = element('div',null,'heading');
  const title = element('div');
  title.append(element('h1','National Accounts'),element('p','Management company portfolios and account reviews','subtitle'));
  const tools = element('div',null,'toolbar');
- const upload = element('input');
- upload.type = 'file';
- upload.accept = '.csv,.json,text/csv,application/json';
- upload.hidden = true;
- upload.addEventListener('change',() => importFile(upload.files[0]));
- tools.append(button('Import properties or QBR',() => upload.click(),'primary'),upload);
- if (dataset) tools.append(button('Clear data',() => { loadPublished = false; setDataset(null,'empty'); }));
- else tools.append(button('Preview example',() => setDataset(demoDataset(),'demo')));
+ if (!dataset) tools.append(button('Preview example',() => setDataset(demoDataset(),'demo')));
  if (API_BASE) tools.append(button('Refresh',load));
  head.append(title,tools);
  app.append(head,element('p',sourceNotice(),'notice'));
@@ -463,7 +454,7 @@ function renderHome() {
  const portfolioById = new Map(portfolios.map(p => [p.id,p]));
  const update = (key,value) => { filters[key] = value; filters.page = 1; draw(); };
  controls.append(search('Search management companies',filters.query,value => update('query',value)));
- if (properties) controls.append(select('Status',statusOptions,filters.status,value => update('status',value)),select('State',stateOptions(properties),filters.state,value => update('state',value)));
+ if (properties) controls.append(select('Status',visibleStatusOptions(),filters.status,value => update('status',value)),select('State',stateOptions(properties),filters.state,value => update('state',value)));
  companyPanel.append(controls,listings);
  const overview = element('div',null,'overview-grid');
  overview.append(totals,charts);
@@ -479,7 +470,9 @@ function renderHome() {
    : Object.keys(metrics).filter(key => summary?.[key] != null);
   totals.hidden = keys.length === 0;
   overview.classList.toggle('overview-grid',keys.length > 0);
-  totals.replaceChildren(cards(summary,keys));
+  const metricsGrid = cards(summary,keys);
+  if (properties) metricsGrid.append(inactiveCheckbox());
+  totals.replaceChildren(metricsGrid);
   const columns = [['name','Management company',false,p => button(p.name,() => {
    const full = portfolioById.get(p.id) || p;
    openPortfolio(properties ? {...full,...summarize(full.properties),...operationalTotals(full.properties)} : full);
@@ -520,7 +513,7 @@ function renderDirectory(section, properties, client) {
  const draw = () => showPage(results,rows(),columns,directory,'properties');
  const update = (key,value) => { directory[key] = value; directory.page = 1; draw(); };
  controls.append(search('Search properties',directory.query,value => update('query',value)),
-  select('Status',statusOptions,directory.status,value => update('status',value)),
+  select('Status',visibleStatusOptions(),directory.status,value => update('status',value)),
   select('State',stateOptions(properties),directory.state,value => update('state',value)));
  if (!client) controls.append(button('Export filtered CSV',() => { const filtered = rows(); if (filtered.length) downloadCSV(filtered); }));
  section.append(controls,results);
@@ -528,13 +521,17 @@ function renderDirectory(section, properties, client) {
 }
 
 function renderPortfolio(client) {
- const p = selected;
+ const visible = Array.isArray(selected.properties) ? selected.properties.filter(visibleProperty) : null;
+ const p = visible && visible.length !== selected.properties.length
+  ? {...selected,properties:visible,...(dataset?.properties ? {...summarize(visible),...operationalTotals(visible)} : {})}
+  : selected;
  if (!client) app.append(button('National Accounts',() => { selected = null; render(); },'back'));
  const head = element('div',null,'heading');
  const title = element('div');
  title.append(element('h1',p.name),element('p',client ? 'Client account review' : 'Management company portfolio','subtitle'));
  head.append(title);
  const propertyData = Array.isArray(p.properties) && p.properties.length > 0;
+ if (visible && !client) head.append(inactiveCheckbox());
  if (mode === 'live' && !client) head.append(button('Copy client review link',async event => {
   const control = event.currentTarget;
   const result = element('p',null,'notice');
@@ -586,19 +583,6 @@ function renderPortfolio(client) {
  function draw() {
   content.replaceChildren();
   for (const control of navigation.children) control.setAttribute('aria-pressed',String(control.dataset.section === tab));
-  if (!client && ['Service performance','Concerns & violations'].includes(tab)) {
-   const section = tab;
-   const upload = element('input');
-   upload.type = 'file';
-   upload.accept = '.json,application/json';
-   upload.hidden = true;
-   upload.addEventListener('change',() => importFile(upload.files[0],p.id,section));
-   const controls = element('div',null,'toolbar');
-   controls.append(button('Import operational snapshot',() => upload.click(),'primary'),upload);
-   if (mode === 'published' && !dataset?.reporting) controls.append(element('small','Import the Command Center operational JSON to show matched portfolio figures.'));
-   if (problem) controls.append(element('p',problem,'notice error'));
-   content.append(controls);
-  }
   switch (tab) {
    case 'Overview': {
     content.append(cards(p, propertyData && p.totalRecords != null
@@ -726,7 +710,7 @@ async function load() {
    if (!dataset) problem = 'The live portfolio service is unavailable.';
   }
  }
- if (loadPublished && (!dataset || mode === 'client')) {
+ if (!dataset || mode === 'client') {
   try {
    const response = await fetch('./properties.json');
    if (!response.ok) throw new Error('Snapshot unavailable.');
