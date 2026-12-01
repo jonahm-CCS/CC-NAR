@@ -45,6 +45,24 @@ nav button[aria-pressed=true]{color:var(--cyan)}
 .notice.error{background:#352019;border-color:#86513c;color:#ffcab5}
 .active-status{color:#8ae5ad}.inactive-status{color:#ffc49e}
 .bar-track{background:#213a4e}.bar{background:linear-gradient(90deg,#0085ad,#56d7ff);box-shadow:0 3px 9px #0094be45}
+
+.overview-grid{margin:16px 0 20px;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;align-items:start}
+.overview-grid .cards{margin:0;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.overview-grid .card{min-width:0;padding:12px 14px;border-radius:6px;background:linear-gradient(155deg,#14283b,#0e1b29);border-top-color:#36576b}
+.overview-grid .card small{font-size:.8rem;line-height:1.35}
+.overview-grid .card strong{font-size:clamp(1.15rem,2.35vw,1.8rem);margin-top:3px}
+.overview-grid .card:first-child{grid-column:span 2;border-bottom-color:#0094be;box-shadow:0 7px 15px -10px #00c2ff}
+.overview-grid .card:first-child strong{font-size:clamp(1.6rem,3vw,2.25rem)}
+.overview-grid .charts{grid-template-columns:1fr;gap:8px}
+.overview-grid .panel{padding:12px 14px;border-radius:6px}
+.overview-grid h2{font-size:1rem;margin-bottom:7px}
+.overview-grid .bar-row{grid-template-columns:minmax(100px,1.25fr) minmax(42px,1fr) 40px;margin:4px 0;font-size:.8rem}
+.distribution{grid-column:1/-1}
+.distribution-track{display:flex;gap:3px;height:8px;border-radius:3px;overflow:hidden;background:#22394b}
+.distribution-track span{background:#23b5e0}.distribution-track span:nth-child(2){background:#657f96}.distribution-track span:nth-child(3){background:#a2b7c9}
+.distribution-legend{display:flex;flex-wrap:wrap;gap:5px 14px;margin-top:7px}
+@media(max-width:830px){.overview-grid{grid-template-columns:minmax(0,1fr)}.overview-grid .charts{grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr))}}
+@media(max-width:470px){.overview-grid .cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -126,6 +144,24 @@ function barChart(title, rows) {
  }
  if (!rows.length) chart.append(element('p','No verified records available.'));
  return chart;
+}
+
+function statusDistribution(summary) {
+ const section = panel('Property status mix');
+ section.classList.add('distribution');
+ const track = element('div',null,'distribution-track');
+ track.setAttribute('aria-hidden','true');
+ const legend = element('div',null,'distribution-legend');
+ const buckets = [['Active',summary.communities],['Inactive',summary.inactive],['Unknown',summary.unknown]];
+ for (const [label,value] of buckets) {
+  const segment = element('span');
+  segment.style.flex = String(value ?? 0);
+  if (!value) segment.hidden = true;
+  track.append(segment);
+  legend.append(element('small',label + ' ' + format(value)));
+ }
+ section.append(track,legend);
+ return section;
 }
 
 function parseCSV(text) {
@@ -401,7 +437,9 @@ function renderHome() {
  controls.append(search('Search management companies',filters.query,value => update('query',value)));
  if (properties) controls.append(select('Status',statusOptions,filters.status,value => update('status',value)),select('State',stateOptions(properties),filters.state,value => update('state',value)));
  companyPanel.append(controls,listings);
- app.append(totals,companyPanel,charts);
+ const overview = element('div',null,'overview-grid');
+ overview.append(totals,charts);
+ app.append(overview,companyPanel);
  function draw() {
   const query = filters.query.trim().toLowerCase();
   const groups = (properties ? groupProperties(properties.filter(p => matches(p,filters))) : portfolios)
@@ -411,6 +449,8 @@ function renderHome() {
   const summary = properties ? {...summarize(filtered),companyCount:groups.filter(p => p.id !== 'unassigned').length} : dataset.national;
   const keys = properties ? ['totalRecords','communities','inactive','unknown','companyCount','units','states','markets','unassigned','coverage']
    : Object.keys(metrics).filter(key => summary?.[key] != null);
+  totals.hidden = keys.length === 0;
+  overview.classList.toggle('overview-grid',keys.length > 0);
   totals.replaceChildren(cards(summary,keys));
   const columns = [['name','Management company',false,p => button(p.name,() => {
    const full = portfolioById.get(p.id) || p;
@@ -419,9 +459,12 @@ function renderHome() {
   if (properties) columns.splice(1,0,['totalRecords','Properties',true]);
   showPage(listings,rows,columns,filters,'portfolios');
   const leading = rows.filter(p => p.id !== 'unassigned' && Number.isFinite(p.totalRecords ?? p.communities))
-   .map(p => ({name:p.name,count:p.totalRecords ?? p.communities})).sort((a,b) => b.count - a.count || compare(a.name,b.name)).slice(0,10);
+   .map(p => ({name:p.name,count:p.totalRecords ?? p.communities})).sort((a,b) => b.count - a.count || compare(a.name,b.name)).slice(0,5);
   charts.replaceChildren(barChart('Largest portfolios by property count',leading));
-  if (properties) charts.append(barChart('Properties by state',countsBy(filtered,'state',code => stateNames[code] || code)));
+  if (properties) {
+   charts.prepend(statusDistribution(summary));
+   charts.append(barChart('Top states by property count',countsBy(filtered,'state',code => stateNames[code] || code).slice(0,5)));
+  }
  }
  draw();
 }
