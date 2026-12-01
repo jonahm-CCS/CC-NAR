@@ -20,12 +20,37 @@ button,input,select{font:inherit;border:1px solid var(--line);border-radius:7px;
 nav{margin:18px 0 4px}nav button[aria-pressed=true]{background:var(--navy);color:white;border-color:var(--navy)}
 .bar-row{display:grid;grid-template-columns:minmax(110px,1fr) minmax(55px,2fr) 58px;gap:10px;align-items:center;margin:7px 0;font-size:.9rem}.bar-track{background:#edf3f8;border-radius:4px}.bar{height:10px;background:#258ebc;border-radius:4px}.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:14px}.charts .panel{margin:0}.back{margin-bottom:12px}footer{font-size:.875rem}
 @media(max-width:620px){.heading .toolbar{margin-top:4px}.panel,.card{padding:12px}.pager{justify-content:start}.pager small{flex-basis:100%}th,td{padding:8px}}
+
+/* CCS digital theme */
+:root{color-scheme:dark;--navy:#09131e;--ink:#edf6fc;--blue:#0094be;--cyan:#58d7ff;--muted:#a9bfd0;--line:#264254;--paper:#101f2e;--bg:#091420}
+body{background:radial-gradient(ellipse at 82% 0,#123148 0,transparent 52%),repeating-linear-gradient(90deg,#58d7ff07 0 1px,transparent 1px 44px),var(--bg)}
+header{background:#09131ef2;border-bottom:1px solid var(--blue);box-shadow:0 6px 22px #0094be30}
+header div{min-height:88px;padding-block:10px}
+.brand-logo{display:block;width:96px;height:64px;object-fit:contain;background:#f8fcff;border-radius:8px}
+header span{font-weight:650;letter-spacing:.025em}
+footer{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line)}
+footer .brand-logo{width:60px;height:40px}
+h1{color:#f3f9fd}
+.card,.panel{background:linear-gradient(145deg,#142738,var(--paper) 70%);border-color:var(--line);box-shadow:0 10px 22px #0002}
+.card strong,.bar-row strong,.numeric{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums}
+.card strong{color:var(--cyan)}
+th{background:#182d40}
+button,input,select{background:#0d1c2a;color:var(--ink);border-color:var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline-color:var(--cyan)}
+select[data-filtered=true],input:focus-visible,select:focus-visible{border-color:var(--cyan);box-shadow:0 8px 16px -9px var(--cyan)}
+.primary,nav button[aria-pressed=true]{background:#123a50;color:#f0faff;border-color:#3999b5;box-shadow:inset 0 -2px #43ccf7,0 9px 18px -9px #00bbfa}
+nav button[aria-pressed=true]{color:var(--cyan)}
+.portfolio-link,a{color:var(--cyan)}
+.notice{background:#102c3e;border-color:#265369;color:#c9eaf7}
+.notice.error{background:#352019;border-color:#86513c;color:#ffcab5}
+.active-status{color:#8ae5ad}.inactive-status{color:#ffc49e}
+.bar-track{background:#213a4e}.bar{background:linear-gradient(90deg,#0085ad,#56d7ff);box-shadow:0 3px 9px #0094be45}
 </style>
 </head>
 <body>
-<header><div><strong>CCS</strong><span>National Account Review</span></div></header>
+<header><div><img class="brand-logo" src="./CCS-Logo.webp" alt="Community Concierge Services" width="96" height="64"><span>National Account Review</span></div></header>
 <main id="app"></main>
-<footer>Community Concierge Services</footer>
+<footer><img class="brand-logo" src="./CCS-Logo.webp" alt="" width="60" height="40">Community Concierge Services</footer>
 <script type="module">
 const app = document.querySelector('#app');
 const API_BASE = '';
@@ -259,7 +284,11 @@ function select(label,options,value,change) {
   field.append(option);
  }
  field.value = value;
- field.addEventListener('change',() => change(field.value));
+ field.dataset.filtered = String(value !== 'all');
+ field.addEventListener('change',() => {
+  field.dataset.filtered = String(field.value !== 'all');
+  change(field.value);
+ });
  wrap.append(field);
  return wrap;
 }
