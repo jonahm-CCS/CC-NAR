@@ -629,7 +629,15 @@ function renderPortfolio(client) {
     break;
    case 'Day services': {
     const section = panel('Day services');
-    section.append(table(p.services || [],[['name','Service'],['completed','Completed',true],['upcoming','Upcoming',true]]));
+    const properties = (p.properties || []).filter(property => property.serviceDays);
+    if (properties.length) {
+     const source = dataset?.reporting?.serviceDays || 'Imported property schedule';
+     section.append(element('p',source + ' · ' + properties.length + ' properties with verified weekdays.','notice'));
+     section.append(table(properties,[['name','Property'],['serviceDays','Scheduled weekdays']]));
+    } else if (!p.services?.length) {
+     section.append(element('p','No verified service weekdays for this portfolio.','notice'));
+    }
+    if (p.services?.length) section.append(table(p.services,[['name','Service'],['completed','Completed',true],['upcoming','Upcoming',true]]));
     content.append(section);
     break;
    }
