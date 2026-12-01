@@ -54,6 +54,7 @@ let selected = null;
 let tab = 'Overview';
 let problem = '';
 let revision = 0;
+let loadPublished = true;
 
 function element(tag, text, classes) {
  const node = document.createElement(tag);
@@ -331,6 +332,7 @@ function sourceNotice() {
   const dated = timestamp && !Number.isNaN(timestamp.valueOf()) ? ' · Captured ' + timestamp.toLocaleDateString('en-US',{timeZone:'America/New_York'}) : '';
   return dataset.source + dated + ' · This session only';
  }
+ if (mode === 'published') return 'Published Command Center property snapshot · ' + new Date(dataset.capturedAt).toLocaleDateString('en-US',{timeZone:'America/New_York'});
  if (mode === 'demo') return 'Example data';
  if (mode === 'live') return 'Connected to Command Center';
  return 'Import a Command Center snapshot or property export to open your portfolios.';
@@ -346,7 +348,7 @@ function renderHome() {
  upload.hidden = true;
  upload.addEventListener('change',() => importFile(upload.files[0]));
  tools.append(button('Import properties or QBR',() => upload.click(),'primary'),upload);
- if (dataset) tools.append(button('Clear data',() => setDataset(null,'empty')));
+ if (dataset) tools.append(button('Clear data',() => { loadPublished = false; setDataset(null,'empty'); }));
  else tools.append(button('Preview example',() => setDataset(demoDataset(),'demo')));
  if (API_BASE) tools.append(button('Refresh',load));
  head.append(title,tools);
@@ -567,6 +569,16 @@ async function load() {
    if (request !== revision) return;
    if (!dataset) problem = 'The live portfolio service is unavailable.';
   }
+ }
+ if (loadPublished && (!dataset || mode === 'client')) {
+  try {
+   const response = await fetch('./properties.json');
+   if (!response.ok) throw new Error('Snapshot unavailable.');
+   const data = parseDataset('properties.json',await response.text());
+   if (request !== revision) return;
+   setDataset(data,'published');
+   return;
+  } catch { if (request !== revision) return; }
  }
  if (mode === 'client') setDataset(null,'empty');
  else render();

@@ -1,6 +1,6 @@
 # CCS National Account Review
 
-CCS-NAR is a static dashboard for reviewing management company portfolios across Community Concierge Services. The repository contains application code and synthetic example data.
+CCS-NAR is a static dashboard for reviewing management company portfolios across Community Concierge Services. The repository contains application code, synthetic example data, and an approved public property snapshot. The published dashboard loads the snapshot automatically.
 
 ## Run and import
 
@@ -18,7 +18,7 @@ A QBR import uses `kind: "nar-qbr-snapshot"` and a `portfolios` array. QBR count
 
 ## GitHub Pages
 
-In repository **Settings → Pages**, select **Deploy from a branch**, then `main` and `/ (root)`. The expected URL is <https://jonahm-ccs.github.io/CC-NAR/>. Keep Command Center snapshots and credentials outside the repository.
+In repository **Settings → Pages**, select **Deploy from a branch**, then `main` and `/ (root)`. The expected URL is <https://jonahm-ccs.github.io/CC-NAR/>. Only publish approved property snapshots. Keep credentials outside the repository.
 
 ## Live integration
 
